@@ -416,6 +416,19 @@ modelverse`: с неизвестным ключом — те же 14 модел�
 `getAvailable`/`getAllAvailable`, CLI-резолвер по-прежнему отступает на
 custom id), так что сужение каталога остаётся необходимым.
 
+На **pi 1.5.0 / pi-ai 1.5.0 / `@types/node` 26.6.5** (2026-11-03) setup и
+`npm run check` повторены: **79/79** зелёные, typecheck чистый. Кода не
+понадобилось: пакет не импортирует TypeBox-билдер, поэтому единственная
+реальная поломка 1.5.0 (`Type` больше не ре-экспортируется из pi-ai) его не
+касается. Загрузка проверена тем же `pi -ne -e <репа> --offline --list-models
+modelverse` — тот же каталог под грантами настроенного ключа. Впервые добавлен
+`CHANGELOG.md` (pi 1.5.0 читает его из корня пакета; `pi.changelogPath` не
+задан). Не взято из 1.5.0: pi-schema coercion (пакет не регистрирует тулов),
+`keyText()`/`keyHint()` и `blocked` в `ui.custom` (нет кастомного рендерера
+тулов и inline-UI), `pi.exec()` (не вызывается),
+`Usage.cost.totalFromProvider`/`responseModel` (заполняет хост), новые
+хостовые каталоги (GPT-6.1 Terra, models.dev v2), MCP OAuth (пакет не MCP).
+
 `npm run typecheck` зовёт голый `tsc`, а `devDependencies` здесь намеренно пусты
 (`scripts/link-pi.mjs` линкует только пакеты пи), поэтому TypeScript нужен в
 `PATH`: `npm i -g typescript@5.9.3` — это версия, которую пиннит CI
