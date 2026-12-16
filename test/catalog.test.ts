@@ -69,3 +69,14 @@ test("mimo-v2.6 carries the upstream 1M window; the square's legacy 131072 was a
     assert.ok(entry.maxTokens < entry.contextWindow, `${id}: output must fit the window`);
   }
 });
+
+test("gpt-6.1-terra carries live-probed responses route, effort, 1M/128K limits, image input, and 272K tiers", () => {
+  const terra = CATALOG_BY_ID.get("gpt-6.1-terra");
+  assert.ok(terra, "gpt-6.1-terra must be curated");
+  assert.equal(terra.api, "openai-responses");
+  assert.equal(terra.contextWindow, 1_000_000);
+  assert.equal(terra.maxTokens, 128_000);
+  assert.deepEqual(terra.input, ["text", "image"]);
+  assert.equal(terra.thinking.kind, "effort");
+  assert.equal(terra.cnyTiers?.[0]?.inputTokensAbove, 272_000);
+});

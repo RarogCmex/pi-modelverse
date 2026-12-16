@@ -265,7 +265,7 @@ export function guessApi(id: string): GatewayApi {
 export function guessThinking(id: string, api: GatewayApi): ThinkingControl {
   const name = modelName(id).toLowerCase();
   const reasoner =
-    /^(mimo|deepseek-v4|kimi-k[23]|qwen3\.[78]|glm-5)/.test(name);
+    /^(gpt-6\.1|mimo|deepseek-v4|kimi-k[23]|qwen3\.[78]|glm-5)/.test(name);
   if (!reasoner) return { kind: "none" };
   return api === "openai-responses"
     ? { kind: "effort", levels: MODELVERSE_EFFORT }
@@ -312,6 +312,10 @@ const OUT_131K = 131_072;
 const OUT_64K = 65_536;
 const OUT_32K = 32_768;
 
+export type OverlaySpec = SquareSpec & {
+  input?: ("text" | "image")[];
+};
+
 /** Semi-dynamic registration for a gateway id this catalog has never seen:
  *  family-guessed route/thinking/windows plus real CNY prices whenever the
  *  listing embeds a usable single-band price (see discovery.ts). */
@@ -320,11 +324,11 @@ export function unknownIdToModel(
   pricing: CnyPrice | undefined,
   baseUrl: string,
   rate: number,
-  spec?: SquareSpec,
+  spec?: OverlaySpec,
 ): ModelverseModel {
   const api = guessApi(id);
   const guessed = guessWindows(id);
-  // The model square's advertised window beats a family guess when present.
+  // The model square / listing advertised window beats a family guess when present.
   const contextWindow = spec?.contextWindow ?? guessed.contextWindow;
   // Window and cap come from *independent* sources here (a square spec for one, a
   // family guess for the other), so they can disagree — and the square's own data
@@ -341,7 +345,7 @@ export function unknownIdToModel(
     api,
     contextWindow,
     maxTokens,
-    input: guessInput(id),
+    input: spec?.input ?? guessInput(id),
     thinking: guessThinking(id, api),
     cny: pricing ?? { input: 0, output: 0, cacheRead: 0 },
   };

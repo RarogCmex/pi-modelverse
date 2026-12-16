@@ -121,6 +121,22 @@ export const CATALOG: readonly CatalogEntry[] = [
 
   // ── OpenAI-generation models ───────────────────────────────────────────
   {
+    // Probed live against KEY1: /responses supports function_call, image input,
+    // reasoning.effort (none/low/high/max), and enforces max_output_tokens
+    // (cap=16 -> incomplete: max_output_tokens). Window/cap published directly
+    // in GET /v1/models (context_length / top_provider.max_completion_tokens).
+    id: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    api: "openai-responses",
+    contextWindow: 1_000_000,
+    maxTokens: 128_000,
+    input: ["text", "image"],
+    thinking: { kind: "effort", levels: MODELVERSE_EFFORT },
+    cny: { input: 7.2, output: 36, cacheRead: 0.36, cacheWrite: 9 },
+    cnyTiers: [{ inputTokensAbove: TIER_272K, input: 14.4, output: 54, cacheRead: 0.72, cacheWrite: 18 }],
+    priceNote: "12h cache write is ¥18/¥36; service_tier=Priority doubles the price; standard band listed",
+  },
+  {
     // Chat+tools requires reasoning_effort:"none" and /responses is the native
     // surface for tools — routed to responses (probed 2026-09-24).
     // max_output_tokens enforcement on this route is UNVERIFIED: KEY1 (the only

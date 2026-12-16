@@ -122,6 +122,7 @@ test("family guesses route the matrices verified live", () => {
 
 test("guessthinking: reasoner families get effort on responses, always on completions", () => {
   assert.equal(guessThinking("mimo-v2.5-pro", "openai-responses").kind, "effort");
+  assert.equal(guessThinking("gpt-6.1-luna", "openai-responses").kind, "effort");
   assert.equal(guessThinking("glm-5.3-flash", "openai-completions").kind, "always");
   assert.equal(guessThinking("gemini-3.6-flash", "openai-completions").kind, "none");
   assert.equal(guessThinking("unknown-model", "openai-completions").kind, "none");
@@ -191,6 +192,17 @@ test("overlay clamp applies when only the window comes from the square", () => {
   });
   assert.equal(model.contextWindow, 131_072);
   assert.equal(model.maxTokens, 131_072);
+});
+
+test("unknownIdToModel accepts listing-derived input modalities alongside windows", () => {
+  const model = unknownIdToModel("gpt-6.2-luna", undefined, BASE, 6.7252, {
+    contextWindow: 1_000_000,
+    maxTokens: 128_000,
+    input: ["text", "image"],
+  });
+  assert.equal(model.contextWindow, 1_000_000);
+  assert.equal(model.maxTokens, 128_000);
+  assert.deepEqual(model.input, ["text", "image"]);
 });
 
 test("buildModels converts every catalog entry", () => {

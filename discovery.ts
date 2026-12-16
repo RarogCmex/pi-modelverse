@@ -21,7 +21,7 @@
 import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { CnyPrice } from "./catalog.ts";
 import { CATALOG_BY_ID } from "./catalog.ts";
-import { type ModelverseModel, unknownIdToModel, cnyPerUsd } from "./models.ts";
+import { type ModelverseModel, type OverlaySpec, unknownIdToModel, cnyPerUsd } from "./models.ts";
 import { fetchSquareCatalog, type SquareSpec } from "./square.ts";
 import type { GrantStore } from "./grants.ts";
 
@@ -35,6 +35,14 @@ export interface GatewayModelListing {
   id?: unknown;
   owned_by?: unknown;
   pricing?: unknown;
+  context_length?: unknown;
+  top_provider?: {
+    context_length?: unknown;
+    max_completion_tokens?: unknown;
+  };
+  architecture?: {
+    input_modalities?: unknown;
+  };
 }
 
 /**
@@ -123,6 +131,52 @@ export function extractCnyPrice(entry: GatewayModelListing | undefined): CnyPric
   return price;
 }
 
+function asPositiveInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.trunc(value)
+    : undefined;
+}
+
+/**
+ * Extract OpenRouter-style capability metadata published in `GET /v1/models`
+ * (`context_length`, `top_provider.max_completion_tokens`,
+ * `architecture.input_modalities`) so unknown models not covered by UCloud
+ * Square still get real windows and modalities.
+ */
+export function extractListingSpec(entry: GatewayModelListing | undefined): OverlaySpec | undefined {
+  if (!entry || typeof entry !== "object") return undefined;
+  const contextWindow =
+    asPositiveInt(entry.top_provider?.context_length) ?? asPositiveInt(entry.context_length);
+  const maxTokens = asPositiveInt(entry.top_provider?.max_completion_tokens);
+  const rawModalities = entry.architecture?.input_modalities;
+  let input: ("text" | "image")[] | undefined;
+  if (Array.isArray(rawModalities)) {
+    const filtered = rawModalities.filter(
+      (modality): modality is "text" | "image" => modality === "text" || modality === "image",
+    );
+    if (filtered.length > 0) {
+      input = filtered.includes("text") ? [...new Set(filtered)] : ["text", ...new Set(filtered)];
+    }
+  }
+  if (!contextWindow && !maxTokens && !input) return undefined;
+  const spec: OverlaySpec = {};
+  if (contextWindow) spec.contextWindow = contextWindow;
+  if (maxTokens) spec.maxTokens = maxTokens;
+  if (input) spec.input = input;
+  return spec;
+}
+
+function mergeOverlaySpec(square: SquareSpec | undefined, listing: OverlaySpec | undefined): OverlaySpec | undefined {
+  if (!square && !listing) return undefined;
+  const merged: OverlaySpec = {};
+  const contextWindow = square?.contextWindow ?? listing?.contextWindow;
+  const maxTokens = square?.maxTokens ?? listing?.maxTokens;
+  if (contextWindow) merged.contextWindow = contextWindow;
+  if (maxTokens) merged.maxTokens = maxTokens;
+  if (listing?.input) merged.input = listing.input;
+  return merged;
+}
+
 /**
  * Overlay for discovered ids: only ids the curated catalog does not know.
  * Known ids are *not* re-emitted — a plugin update to curated prices/caps
@@ -143,7 +197,16 @@ export function buildOverlay(
   }
   return ids
     .filter((id) => !known.has(id) && !SKIP_MODEL_IDS.has(id))
-    .map((id) => unknownIdToModel(id, extractCnyPrice(byId.get(id)), baseUrl, rate, specs?.get(id)));
+    .map((id) => {
+      const listing = byId.get(id);
+      return unknownIdToModel(
+        id,
+        extractCnyPrice(listing),
+        baseUrl,
+        rate,
+        mergeOverlaySpec(specs?.get(id), extractListingSpec(listing)),
+      );
+    });
 }
 
 /**

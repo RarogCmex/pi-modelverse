@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildOverlay,
   extractCnyPrice,
+  extractListingSpec,
   fetchModelverseModels,
   parseModelIds,
   resolveRefreshBaseUrl,
@@ -188,6 +189,25 @@ test("buildOverlay: known ids are not re-emitted; unknowns get prices from the l
   assert.equal(model.api, "openai-responses"); // mimo family guess
   assert.ok(Math.abs(model.cost.input - 4 / 6.7252) < 1e-6);
   assert.equal(model.reasoning, true);
+});
+
+test("extractListingSpec & buildOverlay: listing context_length, top_provider, and modalities enrich unknowns", () => {
+  const entry: GatewayModelListing = {
+    id: "gpt-6.2-luna",
+    context_length: 1_000_000,
+    top_provider: { context_length: 1_000_000, max_completion_tokens: 128_000 },
+    architecture: { input_modalities: ["text", "image"] },
+  };
+  assert.deepEqual(extractListingSpec(entry), {
+    contextWindow: 1_000_000,
+    maxTokens: 128_000,
+    input: ["text", "image"],
+  });
+  const [model] = buildOverlay([entry], "https://api.modelverse.cn/v1", 6.7252);
+  assert.equal(model.id, "gpt-6.2-luna");
+  assert.equal(model.contextWindow, 1_000_000);
+  assert.equal(model.maxTokens, 128_000);
+  assert.deepEqual(model.input, ["text", "image"]);
 });
 
 test("parseModelIds tolerates garbage bodies", () => {

@@ -35,6 +35,26 @@ function readSecretEnv(): SecretEnv {
   return out;
 }
 
+async function responsesRoundtrip(api: string, key: string, model: string): Promise<string> {
+  const body = {
+    model,
+    input: "Reply with a single word: pong",
+    max_output_tokens: 64,
+  };
+  const response = await fetch(`${api}/responses`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json()) as {
+    status?: string;
+    output?: { type?: string; content?: { text?: string }[] }[];
+    error?: { message?: string };
+  };
+  const msg = payload.output?.find((item) => item.type === "message")?.content?.[0]?.text ?? null;
+  return `http=${response.status} status=${JSON.stringify(payload.status ?? null)} content=${JSON.stringify(msg)} err=${JSON.stringify(payload.error?.message ?? null).slice(0, 120)}`;
+}
+
 async function chatRoundtrip(api: string, key: string, model: string): Promise<string> {
   const body = {
     model,
@@ -129,22 +149,34 @@ async function main() {
     return;
   }
 
-  // Cheap live smoke on the chat surface. Quota-aware: a key whose spend budget
-  // is exhausted answers permission_error for everything (even rejected
-  // requests — the cap is estimated at admission), so report and move on
-  // instead of hammering the gateway. Needs the model to be granted to the key.
+  // Cheap live smoke on granted chat/responses surfaces. Quota-aware: a key
+  // whose spend budget is exhausted answers permission_error for everything,
+  // so report and move on instead of hammering the gateway.
   for (const name of ["KEY1", "KEY2"]) {
     const key = env[name];
     if (!key) continue;
-    console.log(`\nchat smoke (${name}):`);
-    for (const entry of CATALOG.filter((entry) => entry.api === "openai-completions")) {
-      const grants = await probeGrants(key, api);
-      if (!grants.ok) {
-        console.log(`  stop: key rejected (HTTP ${grants.status})`);
-        break;
-      }
-      const result = await chatRoundtrip(api, key, entry.id);
-      console.log(`  ${entry.id.padEnd(18)} ${result}`);
+    console.log(`\nchat/responses smoke (${name}):`);
+    const grants = await probeGrants(key, api);
+    if (!grants.ok) {
+      console.log(`  stop: key rejected (HTTP ${grants.status})`);
+      continue;
+    }
+    const grantedSet = new Set(grants.ids);
+    const targets = CATALOG.filter(
+      (entry) =>
+        grantedSet.has(entry.id) &&
+        (entry.api === "openai-completions" || entry.api === "openai-responses"),
+    );
+    if (targets.length === 0) {
+      console.log("  stop: no granted openai-completions/openai-responses models");
+      continue;
+    }
+    for (const entry of targets) {
+      const result =
+        entry.api === "openai-responses"
+          ? await responsesRoundtrip(api, key, entry.id)
+          : await chatRoundtrip(api, key, entry.id);
+      console.log(`  ${entry.id.padEnd(20)} [${entry.api}] ${result}`);
       if (/quota exceeded/i.test(result)) {
         console.log(`  ${name}: месячная/дневная квота исчерпана — остальные модели пропущены.`);
         break;
